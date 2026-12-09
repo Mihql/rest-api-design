@@ -127,4 +127,234 @@ Idempotency solves this uncertainty in three major ways:
 3. Server replays or processes. If the key is new, the server runs the transaction, saves the key alongside the result, and responds. If the key already exists (because the client retried), the server skips running the payment again and immediately returns the saved response from the first attempt.
 
 
+# Design REST endpoints for a task-management application.
+A clean REST API for a task-management app uses plural noun endpoints (/pojects, /tasks, /comments), standard HTTP methods, and clear status codes to manage work items.
+
+Below is a production-ready REST API design covering core resources, nested relationships, filtering, and edge-casing handling.
+
+1. Core Resouces & Endpoints
+
+Projects (/projects)
+
+Projects act as top-level container for grouping related tasks.
+
+Methods |           Endpoint                |           Purpose                                 |   Success Code    | Idempotent?
+-----------------------------------------------------------------------------------------------------------------------------------
+GET         /api/v1/projects                    List all projects the user can access.               200 OK              Yes
+
+POST        /api/v1/projects                    Create a new project.                                201 Created         NO
+
+GET         /api/v1/projects/{projectId}        Retrieve details for a single project.               200 OK              Yes
+
+PATCH       /api/v1/projects/{projectId}        Update project name, description, or                 200 OK              Usually*
+                                                archive status.                     
+
+DELETE      /api/v1/projects/{projectID}        Delete a project (and optionally cascasde-           204 No Content      Yes
+                                                delete tasks).
+
+Tasks (/tasks)
+
+Tasks can be accessed both nested under a project (for creation and project-scoped views) and directly by their unique ID (for fast updates and global views like "My Tasks").
+
+Methods |           Endpoint                    |           Purpose                                 |   Success Code    | Idempotent?
+-------------------------------------------------------------------------------------------------------------------------------------
+GET         /api/v1/projects/{projectId}/tasks      List all tasks inside a specific project.           200 OK              Yes
+
+POST        /api/v1/projects/{projectId}/tasks      Create a new task inside a project.                 201 Created         NO
+
+GET         /api/v1/tasks                           List tasks across all projects (e.g.,               200 OK              YES 
+                                                    "My Assigned Tasks").               
+
+GET         /api/v1/tasks/{taskId}                  Retrieve full details of a single task.             200 OK              YES
+
+PUT         /api/v1/tasks/(taskId)                  Replace the entire task object with a new version   200 OK              YES
+
+PATCH       /api/v1/tasks/{taskId}                  Partially update fields (eg., status, assigneeId,   200 OK              Usually* 
+                                                    dueDate).
+
+DELETE      /api/v1/tasks/{tasksId}                 Permanently remove a task                           204 No Content      Yes
+
+Task Comments (/comments)
+
+Comments stay strictly nested under tasks because they have no standalone meaning withouy a parent task.
+
+Methods |           Endpoint                    |           Purpose                                 |   Success Code    | Idempotent?
+-------------------------------------------------------------------------------------------------------------------------------------
+GET         /api/v1/tasks/{taskId}/comments         List all comments on a task (chronological order)   200 OK              Yes
+
+POST        /api/v1/tasks/{taskId}/comments         Add a new comment to a task.                        201 Created         No
+
+PATCH       /api/v1/comments/{commentId}            Edit the text of an existing comment.               200 OK              Yes
+
+DELETE      /api/v1/comments/{commentId}            Delete a comment.                                   204 No Content      Yes
+
+2. Query Parameters for Filtering, Sorting & Pagination
+Instead of creating custom endpoints like /tasks/completed or /tasks/overdue, use query parameters on GET collection endpoints:
+
+* Filtering: GET /api/v1/tasks?status=in_progress&priority=high&assigneeID=usr_89
+* Date Ranges: GET /api/v1/tasks?dueBefire=2026-12-31T23:59:59Z
+* Search: GET /api/v1/tasks?sort=-priority,dueDate (prefix - indicates descending order)
+* Paginaton: GET /api/v1/tasks?limt=20&cursor=euJpZCI6MT... (cursor-based pagination prevents skipped or duplicate items when tasks are added/moved in real time)
+
+3. Sample Request & Response Payloads
+Creating a Task (POST /api/v1/projects/proj_101/tasks)
+
+Request Headers:
+
+http
+
+Content-Type: appllication/json
+Authorization: Bearer <token>
+Idempotency-key: 550e8400-329b-41d4-a716-446655440000
+
+Request Body:
+
+json
+
+{
+    "title": "Design database schema",
+    "description": "Include indexex for user_id and due_date",
+    "status": "todo",
+    "priority": "high",
+    "assigneeId": "usr_42",
+    "dueDate": "2026-12-15T17:00;00Z",
+    "tags": ["backend", "database"]
+}
+
+Response (201 Created + Header Location: /api/v1/tasks/tsk_789):
+
+json
+
+{
+    "id": "tsk_789",
+    "projectId": "proj_101",
+    "title": "Design database schema",
+    "description": "Include indexes for user_id and due_date",
+    "status": "todo",
+    "priority": "high",
+    "assignee": {
+        "id": "usr_42",
+        "name: "Amina Patel"
+    },
+    "dueDate": "2026-12-15T17:00:00Z",
+    "tags": ["backend", "database"],
+    "createdAt": "2026-12-08T11:01:00Z"
+}
+
+Updating Task Status (PATCH /api/v1/tasks/tsk_789)
+
+Avoid action-based URL like POST /taks/tsk_789/complete. Instead, treat state changes as partial updates to the resource's fields:
+
+json
+{
+    "status": "done"
+}
+
+Returns 200 OK with the updated task object.
+
+4. Key Architectural Design Choices
+* Avoid Deep Nesting. Never build URLs deeper than two levels (e.g., avoid /projects/101/tasks/789/comments/55). Once a task or comment is created, it has a globally unique ID (tsk_789, cmt_55), so direct top-level routes like PATCH/tasks/789 keep URLs clean and simplify authorization checks.
+
+* Safe Retries on Creation. Supporting on optional Idempotency-key header on POST /projects/{projectId}/tasks ensure a flaky mobile connection wont create duplicate task if the client retires.
+
+* Consistent Error Handling. Return 404 Not Found if a project or task doesn't exits (or if the user lacks permission to see it, preventing data leak), 409 Conflict if two users edit a task simultaneoysly using optimistic locking (If-status isn't one of todo, in_progress, or done.)
+
+
+# Define pagination, filtering, and sorting conventions.
+
+Standardizing pagination, filtering, and sorting via URL query parameters keeps colection endpoints (GET /tasks, GET /projects) predictable, fast, and easy to cache.
+
+Below is a clean, production-grade convention set designed for REST APIs, including exact query syntax, JSON response envelopes, and edge-case rules.
+
+1. Pagination Conventions
+Large datasets must never be returned in a single unbounded response. Depending on your UI and database needs, choose Cursor-Based (recommended for dynamic feeds/task lists) or Offset-Based pagination.
+
+Feature                             |       Cursor-Based (Recommended)                                      |       Offset_Based
+-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+Query Syntax                            ?limit=20&curosr=eyJpZCI6MT...                                          ?page=2&limit=20 (or offset=20&limit=20)
+
+How it works                            Uses an opaque, Base64-encoded pointer (cursor)                                                              
+                                        making the exact posistion of the last item seen.                       Skips N rows in the database (OFFSET 20 LIMIT 20).
+
+Pros                                    No skipped for duplicate items when tasks are                           Allows users to jump directly to "Page 14" and easily displays total
+                                        added/deleted in real time; fast 0(1) index lookups                     page counts.
+                                        on huge tables.                                                                    
+                                        
+Cons                                    Cannot jump to arbitrary page numbers directly.                         Slows down sigificantly on deep pages; shifts items if new rows are inserted
+                                                                                                                mid-browse.
+
+Standard Rules
+* Enforce strict limits: Default to limit=20 and cap requests at max_limits=100. If a client requests limit=5000, either clamp it to 100 or return 400 Bad Request.
+
+* Consistent response envelope: wrap paginated lists in a predictable metadata object so client don't have to parse custom HTTP Link headers unless they want to:
+
+json
+
+{
+    "data": [
+        {"id": "tsk_789", "title": "Design database schema"}
+    ],
+    "pagination": {
+        "limit" 20,
+        "nextCursor": "eyJjcmVhdGVkQXQiOiIyMDI2LTEyLTA4VDEyOjAwOjAwWiIsImlkIjoidHNrXzc4OSJ9"
+        "previousCursor": null,
+        "hasMore": true
+    }
+}
+
+2. Filtering Conventions
+
+Pass filters as explict key=value query parameters on collection endpoints rather than creating separate routes.
+
+Standard Filter Patterns
+
+* Exact Match: GET /task?status=in_progress&assigneeId=usr_42
+    Multiple parameters combine with logical AND.
+
+* Multi-Value (IN clause): Use comma-separated values for OR matching within a single field:
+    GET /task?status
+
+• 
+	• GET /tasks?status=todo,in_progress (matches tasks that are either todo OR in_progress)
+• Comparison Operators (Ranges): Append bracketed suffixes ([gte], [lte], [gt], [lt]) for dates and numbers:
+	• GET /tasks?dueDate[gte]=2026-12-01T00:00:00Z&dueDate[lte]=2026-12-31T23:59:59Z
+	• GET /tasks?storyPoints[gt]=3
+• Null / Empty Checks: Support explicit null keywords:
+	• GET /tasks?assigneeId=null (returns unassigned tasks)
+• Full-Text Search: Reserve q (or search) for keyword searches across text fields like title and description:
+	• GET /tasks?q=authentication
+
+Filter Validation Rules
+
+• Whitelist allowed fields: Never blindly pass raw query parameters to database queries. Only allow filtering on indexed, safe fields (status, priority, assigneeId, dueDate).
+• Unknown or invalid parameters: Return 400 Bad Request with a clear error message if a client filters by a forbidden field (e.g., ?passwordHash=...) or passes an invalid enum value (?status=banana).
+• Empty matches: If a valid filter matches zero records, return 200 OK with "data": []—never 404 Not Found.
+
+3. Sorting Conventions
+
+Use a single sort parameter accepting a comma-separated list of field names.
+
+Standard Sort Syntax
+
+• Ascending order (default): GET /tasks?sort=dueDate
+• Descending order (prefix with -): GET /tasks?sort=-createdAt
+• Multi-field sorting: GET /tasks?sort=-priority,dueDate
+	• Sorts by priority descending first, then breaks ties using dueDate ascending.
+
+Sorting Edge-Case Rules
+
+• Deterministic tie-breaking: Always append a unique, immutable tie-breaker field (like id or createdAt) internally on the backend (e.g., ORDER BY due_date ASC, id ASC). Without a tie-breaker, records with identical dueDate values can shuffle randomly across pages, breaking cursor pagination.
+• Null placement: Explicitly define whether NULL values (like tasks without a dueDate) appear first or last (NULLS LAST is standard for ascending due dates so tasks with actual deadlines appear at the top).
+• Indexed fields only: Restrict sorting to database-indexed columns (createdAt, updatedAt, dueDate, priority) to prevent full-table scans, returning 400 Bad Request for unindexed fields.
+
+Putting It All Together (Full Example)
+
+A real-world request combining filtering, sorting, and cursor pagination:
+http
+GET /api/v1/projects/proj_101/tasks?status=todo,in_progress&priority=high&dueDate[lte]=2026-12-20T00:00:00Z&sort=-priority,dueDate&limit=25&cursor=eyJpZCI6InRza18xMDIifQ==
+Use code with caution.
+• Scope: Tasks in project proj_101
+• Filter: Status is todo OR in_progress, priority is high, and due on or before Dec 20, 2026
+• Sort: Highest priority first, then earliest due date
+• Paginate: Return 25 items starting after cursor eyJpZCI6InRza18xMDIifQ==
 
