@@ -552,6 +552,7 @@ Use a single `sort` query parameter with comma-separated fields.
 ### 6.4 Combined example
 
 ```http
+future-extension
 GET /api/v1/projects/proj_101/tasks?status=todo,in_progress&priority=high&dueDate[lte]=2026-12-20T00:00:00Z&sort=-priority,dueDate&limit=25&cursor=<opaque_cursor>
 ```
 
@@ -582,7 +583,6 @@ This request:
 - [ ] Implement JWT authentication for protected endpoints.
 - [ ] Enforce task ownership on retrieval, update, and deletion.
 - [ ] Ensure task creation assigns the authenticated user as owner.
-- [ ] Define project deletion and task-cascade behavior.
 - [ ] Implement pagination, filtering, and sorting validation.
 - [ ] Add idempotency-key support where duplicate creation would be harmful.
 - [ ] Write pytest tests for success, validation, authentication, authorization, and not-found responses.
