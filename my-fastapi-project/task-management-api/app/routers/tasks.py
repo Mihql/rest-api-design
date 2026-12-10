@@ -2,36 +2,54 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException
 
-router =  APIRouter()
+router = APIRouter()
 
-tasks = [{
-    "id": 101,
-    "title": "Complete Module 3",
-    "description": "Finish FastApi capstone",
-    "completed": False
-}]
+tasks = [
+    {
+        "id": 101,
+        "title": "Complete Module 3",
+        "description": "Finish FastApi capstone",
+        "completed": False,
+    },
+    {
+        "id": 102,
+        "title": "Learn pytest",
+        "description": "Write automated API tests",
+        "completed": False,
+    },
+    {
+        "id": 103,
+        "title": "Complete FE-4",
+        "description": "Finish application setup",
+        "completed": True,
+    },
+]
+
+
+def get_task_collection():
+    return tasks
+
 
 @router.get("/api/v1/tasks")
-def get_tasks():
-    return {"tasks": tasks}
+def get_tasks(task_collection: Annotated[list, Depends(get_task_collection)]):
+    return {"tasks": task_collection}
+
 
 @router.get(
-        "/api/v1/tasks/{task_id}",
-        responses={404: {"description": "Task not found"}}
+    "/api/v1/tasks/{task_id}", responses={404: {"description": "Task not found"}}
 )
-def get_task_by_id(task_id: int):
-    for task in tasks:
+def get_task_by_id(
+    task_id: int, task_collection: Annotated[list, Depends(get_task_collection)]
+):
+    for task in task_collection:
         if task["id"] == task_id:
             return {"task": task}
-    raise HTTPException(
-        status_code=404,
-        detail="Task not found"   
-    )
+    raise HTTPException(status_code=404, detail="Task not found")
 
-def common_dependency():
-    return {"message": "Dependency injected successfully"}
 
 @router.get("/api/v1/dependency-test")
-def dependency_test(
-    result: Annotated[dict, Depends(common_dependency)]):
-    return result
+def dependency_test(task_collection: Annotated[list, Depends(get_task_collection)]):
+    return {
+        "message": "Dependency injected successfully",
+        "task_count": len(task_collection),
+    }
