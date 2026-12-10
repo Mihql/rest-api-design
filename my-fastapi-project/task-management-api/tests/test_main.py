@@ -22,7 +22,7 @@ def test_get_tasks():
 def test_get_task_by_id():
     response = client.get("/api/v1/tasks/101")
     assert response.status_code == 200
-    assert response.json()["task"]["id"] == 101
+    assert response.json()["id"] == 101
 
 
 def test_get_missing_task():
