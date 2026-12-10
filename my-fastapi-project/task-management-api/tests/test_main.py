@@ -25,4 +25,7 @@ def test_get_missing_task():
     assert response.status_code == 404
     assert response.json() == {"detail": "Task not found"}
 
-    
+def test_dependency_injection():
+    response = client.get("/api/v1/dependency-test")
+    assert response.status_code == 200
+    assert response.json() == {"message": "Dependency injected successfully"}
