@@ -45,8 +45,8 @@ task-management-api/
 ### 1. Clone the repository
 
 ```bash
-git clone <repository-url>
-cd task-management-api
+git clone https://github.com/Mihql/rest-api-design.git
+cd rest-api-design/my-fastapi-project/task-management-api
 ```
 
 ### 2. Create a virtual environment
