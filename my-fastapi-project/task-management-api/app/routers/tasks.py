@@ -1,6 +1,15 @@
 from typing import Annotated, TypedDict
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, status
+
+from app.schemas.task import TaskCreate
+
+router = APIRouter()
+
+
+@router.post("/api/v1/tasks", status_code=status.HTTP_201_CREATED)
+def create_task(task: TaskCreate):
+    return task
 
 
 class Task(TypedDict):
@@ -9,8 +18,6 @@ class Task(TypedDict):
     description: str
     completed: bool
 
-
-router = APIRouter()
 
 tasks: list[Task] = [
     {
