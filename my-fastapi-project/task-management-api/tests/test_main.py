@@ -60,6 +60,18 @@ def test_create_task_title_too_long():
     assert response.status_code == 422
 
 
+def test_create_task_rejects_integer_title():
+    response = client.post(
+        "/api/v1/tasks",
+        json={
+            "title": 101,
+            "description": "Testing task creation",
+            "completed": False,
+        },
+    )
+    assert response.status_code == 422
+
+
 def test_create_task_description_too_long():
     response = client.post(
         "/api/v1/tasks",
